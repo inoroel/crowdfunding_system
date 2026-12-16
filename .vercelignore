@@ -1,0 +1,13 @@
+# Arquivos a ignorar no deploy da Vercel
+node_modules/
+.env
+.env.local
+.env.production
+*.log
+.DS_Store
+certs/
+*.pem
+*.key
+scripts/test-db-connection.js
+SETUP_LOCAL.md
+

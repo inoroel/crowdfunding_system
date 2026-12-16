@@ -1,0 +1,26 @@
+{
+  "name": "financiamento_solsticio",
+  "version": "1.0.0",
+  "description": "PIX crowdfunding backend API for Festival Solstício (PostgreSQL, Express, Serverless-ready, migrating to Itaú PIX API v2)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "test-db": "node scripts/test-db-connection.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@vercel/postgres": "^0.5.1",
+    "axios": "^1.13.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.1.5",
+    "helmet": "^7.1.0",
+    "pg": "^8.11.3"
+  }
+}
