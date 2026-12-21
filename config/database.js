@@ -1,10 +1,12 @@
 // Configuração do banco de dados PostgreSQL
 // Suporta tanto @vercel/postgres (Vercel) quanto pg (PostgreSQL local)
-require('dotenv').config();
+const { loadEnv } = require('../utils/loadEnv');
+loadEnv();
 
 let sql;
 let dbType = 'vercel'; // 'vercel' ou 'local'
 let pool = null;
+let vercelPostgresModule = null;
 
 // Detecta qual driver usar baseado nas variáveis de ambiente
 // Na Vercel, sempre usa @vercel/postgres
@@ -63,6 +65,7 @@ if (useLocalPg) {
     console.warn('💡 Execute: npm install pg');
     // Fallback para @vercel/postgres
     const vercelPostgres = require('@vercel/postgres');
+    vercelPostgresModule = vercelPostgres;
     sql = vercelPostgres.sql;
     dbType = 'vercel';
     console.log('📦 Usando Vercel Postgres');
@@ -70,11 +73,96 @@ if (useLocalPg) {
 } else {
   // Usa @vercel/postgres (padrão para Vercel)
   const vercelPostgres = require('@vercel/postgres');
+  vercelPostgresModule = vercelPostgres;
   sql = vercelPostgres.sql;
   dbType = 'vercel';
   if (process.env.NODE_ENV !== 'production') {
     console.log('📦 Usando Vercel Postgres (configure POSTGRES_URL para usar PostgreSQL local)');
   }
+}
+
+/**
+ * Cria um helper tagged-template `sql` vinculado a um client específico (para transações).
+ */
+function createClientSql(client) {
+  const txSql = function(strings, ...values) {
+    if (arguments.length === 1 && typeof arguments[0] === 'string') {
+      return client.query(arguments[0]).then((result) => ({ rows: result.rows }));
+    }
+
+    const text = strings.reduce((acc, str, i) => {
+      return acc + str + (i < values.length ? `$${i + 1}` : '');
+    }, '');
+
+    return client.query(text, values).then((result) => ({ rows: result.rows }));
+  };
+
+  txSql.query = async (queryText, values) => {
+    if (typeof queryText === 'string') {
+      const result = values ? await client.query(queryText, values) : await client.query(queryText);
+      return { rows: result.rows };
+    }
+    if (queryText && queryText.raw) {
+      const text = queryText.strings.reduce((acc, str, i) => {
+        return acc + str + (i < queryText.values.length ? `$${i + 1}` : '');
+      }, '');
+      const result = await client.query(text, queryText.values || []);
+      return { rows: result.rows };
+    }
+    throw new Error('Formato de query inválido');
+  };
+
+  return txSql;
+}
+
+/**
+ * Executa um callback dentro de uma transação SQL real (BEGIN / COMMIT / ROLLBACK).
+ * Em PostgreSQL local usa um client dedicado do pool; em @vercel/postgres usa db.connect().
+ * @param {(txSql: Function) => Promise<any>} callback
+ */
+async function withTransaction(callback) {
+  if (pool) {
+    const client = await pool.connect();
+    const txSql = createClientSql(client);
+    try {
+      await client.query('BEGIN');
+      const result = await callback(txSql);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('❌ Erro ao executar ROLLBACK:', rollbackError.message);
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  if (vercelPostgresModule && vercelPostgresModule.db && typeof vercelPostgresModule.db.connect === 'function') {
+    const client = await vercelPostgresModule.db.connect();
+    const txSql = typeof client.sql === 'function' ? client.sql : createClientSql(client);
+    try {
+      await client.query('BEGIN');
+      const result = await callback(txSql);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('❌ Erro ao executar ROLLBACK (Vercel Postgres):', rollbackError.message);
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  console.warn('⚠️  Driver atual não expõe cliente transacional; executando callback sem BEGIN/COMMIT.');
+  return callback(sql);
 }
 
 /**
@@ -172,6 +260,7 @@ async function initializeDatabase() {
 
 module.exports = {
   sql,
+  withTransaction,
   testConnection,
   initializeDatabase,
   dbType
