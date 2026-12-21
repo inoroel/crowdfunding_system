@@ -1,11 +1,11 @@
 // Rotas da API PIX
-const crypto = require('crypto');
 const express = require('express');
 const router = express.Router();
-const { createPixCharge, consultPixCharge } = require('../services/pixService');
+const { getPspAdapter } = require('../services/psp/pspInterface');
 const { saveCobranca, getCobranca, updateCobrancaStatus } = require('../services/dbService');
 const { processWebhook } = require('../services/webhookService');
 const { createChargeLimiter, consultChargeLimiter, webhookLimiter } = require('../middleware/security');
+const { generateTxid } = require('../utils/txid');
 const { 
   validateValor, 
   validateTxid, 
@@ -63,18 +63,13 @@ router.post('/gerar-pix', createChargeLimiter, async (req, res) => {
       doador.whatsapp = whatsappValidado;
     }
 
-    // Gera o TXID único e rastreável
-    // REGRA BACEN: alfanumérico, entre 26 e 35 caracteres.
-    const prefixo = 'solsticio'; // 9 caracteres
-    const campaignCode = cidValidado.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).padStart(4, '0'); // 4 caracteres alfanuméricos
-    const randomSuffix = crypto.randomBytes(8).toString('hex'); // 16 caracteres hexadecimais
-    // Total: 9 + 4 + 16 = 29 caracteres alfanuméricos. VÁLIDO.
-    const txid = `${prefixo}${campaignCode}${randomSuffix}`;
-    
-    // Valida o TXID gerado (segurança extra)
-    if (!validateTxid(txid)) {
-      return res.status(500).json({ 
-        error: 'Erro ao gerar identificador da transação.' 
+    // Gera o TXID único e rastreável (BACEN: alfanumérico, 26-35 caracteres)
+    let txid;
+    try {
+      txid = generateTxid(cidValidado);
+    } catch {
+      return res.status(500).json({
+        error: 'Erro ao gerar identificador da transação.'
       });
     }
 
@@ -96,7 +91,8 @@ router.post('/gerar-pix', createChargeLimiter, async (req, res) => {
       ? `Doação de ${nomeSanitizado} para o Festival Solsticio`
       : "Doação para o Festival Solsticio";
 
-    const cobranca = await createPixCharge(txid, valorValidado, solicitacaoPagador);
+    const psp = getPspAdapter();
+    const cobranca = await psp.createCharge(txid, valorValidado, solicitacaoPagador);
     
     if (!cobranca) {
       return res.status(500).json({ 
@@ -175,7 +171,8 @@ router.get('/cobranca/:txid', consultChargeLimiter, async (req, res) => {
     }
 
     // Consulta no provedor PIX para obter status atualizado
-    const cobrancaBB = await consultPixCharge(txid);
+    const psp = getPspAdapter();
+    const cobrancaBB = await psp.consultCharge(txid);
     
     if (!cobrancaBB) {
       return res.status(404).json({ 
