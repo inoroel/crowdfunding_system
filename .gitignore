@@ -142,3 +142,6 @@ dist
 *.p12
 *.pfx
 certs/
+
+# OS
+.DS_Store

@@ -59,10 +59,15 @@ Este documento descreve as medidas de segurança implementadas no sistema de doa
 - ✅ TXID codificado com `encodeURIComponent` antes de usar em URLs
 - ✅ Prevenção contra path traversal
 
-### 11. **Controle de Transação**
-- ✅ Dados do doador só são salvos após confirmação do pagamento
-- ✅ Dados temporários armazenados de forma segura
-- ✅ Idempotência no processamento de webhooks
+### 11. **Controle de Transação, Idempotência e Limpeza de PII Expirado**
+- ✅ Promoção de doador, registro de transação e limpeza de `dados_doador_temp` executados dentro de transação SQL real (`BEGIN`/`COMMIT`/`ROLLBACK`) com row lock (`SELECT ... FOR UPDATE`)
+- ✅ Índices `UNIQUE` parciais em `transacoes(cobranca_txid) WHERE status = 'CONFIRMADA'` e `transacoes(end_to_end_id)` com tratamento seguro de violação `23505`
+- ✅ Endpoint administrativo `POST /api/admin/expirar-cobrancas` para expirar cobranças vencidas e purgar PII temporário (LGPD)
+- ✅ Feed público (`GET /api/campanhas/:cid/doacoes`) nunca expõe `whatsapp`, `dados_webhook` ou IDs internos
+
+### 12. **Autenticação Administrativa Fail-Closed (`ADMIN_API_KEY`)**
+- ✅ Endpoints administrativos (`POST /api/campanhas` e `POST /api/admin/*`) protegidos por Bearer token comparado em tempo constante (`crypto.timingSafeEqual`)
+- ✅ Comportamento fail-closed: retorna `503` quando `ADMIN_API_KEY` não está configurado e `401` para tokens ausentes ou divergentes
 
 ## ⚠️ Configurações Necessárias
 
@@ -78,6 +83,7 @@ ITAU_KEY_PATH=...
 
 # Segurança
 WEBHOOK_SECRET=seu_secret_forte_aqui  # OBRIGATÓRIO EM PRODUÇÃO
+ADMIN_API_KEY=seu_token_admin_forte_aqui  # OBRIGATÓRIO PARA ENDPOINTS ADMIN
 ALLOWED_ORIGINS=https://seu-dominio.com,https://www.seu-dominio.com  # OBRIGATÓRIO EM PRODUÇÃO
 NODE_ENV=production
 
