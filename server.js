@@ -4,6 +4,7 @@ const express = require('express');
 const cors = require('cors');
 const { testConnection, initializeDatabase } = require('./config/database');
 const pixRoutes = require('./routes/pixRoutes');
+const campaignRoutes = require('./routes/campaignRoutes');
 const { requestLogger, errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 const { helmetConfig } = require('./middleware/security');
 
@@ -37,6 +38,7 @@ app.use(requestLogger); // Logging de requisições
 // ROTAS
 // =================================================================
 app.use('/api', pixRoutes);
+app.use('/api', campaignRoutes);
 
 // Rota de health check
 app.get('/health', async (req, res) => {
@@ -82,6 +84,11 @@ async function startServer() {
         console.log(`   POST   http://localhost:${PORT}/api/gerar-pix`);
         console.log(`   GET    http://localhost:${PORT}/api/cobranca/:txid`);
         console.log(`   POST   http://localhost:${PORT}/api/webhook/pix`);
+        console.log(`   GET    http://localhost:${PORT}/api/campanhas`);
+        console.log(`   GET    http://localhost:${PORT}/api/campanhas/:cid/progresso`);
+        console.log(`   GET    http://localhost:${PORT}/api/campanhas/:cid/doacoes`);
+        console.log(`   POST   http://localhost:${PORT}/api/campanhas [admin]`);
+        console.log(`   POST   http://localhost:${PORT}/api/admin/expirar-cobrancas [admin]`);
         console.log(`   GET    http://localhost:${PORT}/health\n`);
       });
     } else {
